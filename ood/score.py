@@ -1,8 +1,10 @@
 """Stima di log p(x) con importance sampling e score di anomalia (score alto = OOD)."""
+import io
 import math
 
 import numpy as np
 import torch
+from PIL import Image
 from tqdm import tqdm
 
 from .likelihood import log_categorica
@@ -52,3 +54,28 @@ def log_likelihood_dataset(encoder, decoder, x_interi: torch.Tensor, dispositivo
         risultati.append(stima_log_likelihood(encoder, decoder, xb, k).cpu())
     return torch.cat(risultati).numpy()
 
+
+def lunghezza_png(immagine: np.ndarray) -> int:
+    """Bit dell'immagine a 8 bit compressa in PNG (Pillow, livello 9)."""
+    buffer = io.BytesIO()
+    Image.fromarray(immagine).save(buffer, format="PNG", compress_level=9)
+    return 8 * buffer.getbuffer().nbytes
+
+
+def lunghezze_png(x_interi: torch.Tensor) -> np.ndarray:
+    return np.array([lunghezza_png(im) for im in x_interi[:, 0].numpy()])
+
+
+def score_complessita(log_p: np.ndarray, bit_png: np.ndarray) -> np.ndarray:
+    """Serrà et al.: -log2 p(x) - L(x), entrambi in bit."""
+    return -log_p / math.log(2) - bit_png
+
+
+def score_complessita_originale(log_p: np.ndarray, bit_png: np.ndarray) -> np.ndarray:
+    """Come nel codice di Xiao et al.: nat meno bit."""
+    return -log_p - bit_png
+
+
+def score_rapporto(log_p: np.ndarray, log_p_background: np.ndarray) -> np.ndarray:
+    """Ren et al.: -LLR(x) = -[log p(x) - log p_background(x)]."""
+    return -(log_p - log_p_background)
